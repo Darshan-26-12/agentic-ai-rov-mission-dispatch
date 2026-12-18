@@ -1,0 +1,814 @@
+{
+  "name": "Undersea Cable Repair & ROV Mission Dispatch AI Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rov-mission",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d89b34c4-7760-4630-9914-4e5c3325a173",
+      "name": "Webhook",
+      "webhookId": "69e3f943-b143-4251-a5f4-ee1a6f369718"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst d = $input.first().json.body || {};\n\nconst fields = [\n  \"depth\",\n  \"pressure\",\n  \"signal_loss\",\n  \"temperature\",\n  \"ocean_current\",\n  \"rov_battery\",\n  \"cable_km\"\n];\n\nconst valid = fields.every(\n  f => typeof d[f] === \"number\" &&\n       Number.isFinite(d[f])\n) &&\nd.depth > 0 &&\nd.pressure > 0 &&\nd.cable_km >= 0 &&\nd.ocean_current >= 0 &&\nd.rov_battery >= 0 &&\nd.rov_battery <= 100 &&\nd.signal_loss >= 0 &&\nd.signal_loss <= 100;\n\nreturn [{\n  json: {\n    ...d,\n    valid,\n    message: valid\n      ? \"Valid sensor data\"\n      : \"Invalid or missing sensor readings\"\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "ff838eb5-fb0b-4de6-b54a-0de97f4835a7",
+      "name": "Input Guardrail"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "03e6a42c-1250-424e-8f11-7b0a4f7f5c2c",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "79ed3b21-6a27-4ee8-a63c-9a758f71b9df",
+      "name": "Sensor Data"
+    },
+    {
+      "parameters": {
+        "errorMessage": "Invalid underwater sensor data"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1024,
+        128
+      ],
+      "id": "948049f0-cf66-4832-8f3b-68443ad2e7ff",
+      "name": "Stop and Error"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are an intelligent underwater sensor monitoring agent.\n\nSensor data:\n{{ JSON.stringify($json) }}\n\nAnalyze:\n- Ocean depth\n- Water pressure\n- Cable signal loss\n- Water temperature\n- Ocean current\n- ROV battery level\n\nIdentify unusual readings and explain their possible significance.\n\nDo not invent missing information.\nReturn a detailed sensor monitoring report.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "08b2b724-8334-41d8-93d6-854f14b07212",
+      "name": "Monitoring Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        144
+      ],
+      "id": "8564266c-6e9b-455d-aaaf-4ad3af7d331b",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "OBANcro0hrvVINcq",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst d = $(\"Input Guardrail\").first().json;\nconst anomalies = [];\n\nif (d.signal_loss > 50)\n  anomalies.push(\"High cable signal loss\");\n\nif (d.pressure > 30)\n  anomalies.push(\"High water pressure\");\n\nif (d.ocean_current > 1)\n  anomalies.push(\"Strong ocean current\");\n\nif (d.rov_battery < 60)\n  anomalies.push(\"Low ROV battery\");\n\nif (d.temperature < 0 || d.temperature > 30)\n  anomalies.push(\"Abnormal water temperature\");\n\nif (d.depth > 2500)\n  anomalies.push(\"Depth exceeds demo limit\");\n\nreturn [{\n  json: {\n    ...d,\n    sensor_report: $json.output,\n    anomalies,\n    anomaly_count: anomalies.length,\n    abnormal: anomalies.length > 0\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        -96
+      ],
+      "id": "21796e32-d05a-46aa-9259-17dbdd05e715",
+      "name": "Anomaly Detection"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "ae236d95-e31f-4575-baa3-987587e84ca1",
+              "leftValue": "={{ $json.abnormal }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1184,
+        -112
+      ],
+      "id": "df87b82f-284f-4e09-8520-4e45abff75a7",
+      "name": "Abnormal Readings"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1408,
+        16
+      ],
+      "id": "27fcf397-da47-4b9a-a0a3-b54f0e7353c9",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "OBANcro0hrvVINcq",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are a submarine fiber-optic cable fault detection agent.\n\nSensor data and detected anomalies:\n{{ JSON.stringify($json) }}\n\nAnalyze possible explanations for the signal loss.\n\nConsider:\n- Cable damage\n- Equipment malfunction\n- Connector failure\n- Environmental disturbances\n- Sensor malfunction\n\nIdentify possible causes, fault severity,\nuncertainties and recommended inspection.\n\nDistinguish confirmed readings from suspected faults.\nReturn a detailed fault analysis report.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1408,
+        -208
+      ],
+      "id": "5046729a-3266-4d21-8240-a662e55d6209",
+      "name": "Fault Detection Agent"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7ad2cbc4-b934-4630-883b-ac41424f5c37",
+              "name": "output",
+              "value": "No abnormal sensor readings detected",
+              "type": "string"
+            },
+            {
+              "id": "2c3e4e37-3a34-421e-b15b-08b911f67bf3",
+              "name": "fault_status",
+              "value": "NORMAL",
+              "type": "string"
+            },
+            {
+              "id": "95706799-b8ff-4cb6-906d-9c6440d917e1",
+              "name": "risk_level",
+              "value": "LOW",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1536,
+        0
+      ],
+      "id": "84e0f227-fc30-4afa-a306-23aef0839f1f",
+      "name": "Normal Sensor Report"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are an underwater ROV safety analysis agent.\n\nSensor data:\n{{ JSON.stringify($('Anomaly Detection').first().json) }}\n\nFault report:\n{{ $json.output }}\n\nEvaluate the simulated mission conditions.\n\nDemo operating limits:\n- Battery must be at least 60%.\n- Depth must not exceed 2500 meters.\n- Pressure must not exceed 30 MPa.\n- Ocean current must not exceed 1 m/s.\n- Temperature must be between 0 and 30 C.\n\nIdentify environmental risks, equipment risks\nand missing information.\n\nReturn a safety assessment and recommend\nPROCEED or HOLD for operator review.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1760,
+        -208
+      ],
+      "id": "90007018-01b3-4a73-91cd-0f78af80c3b5",
+      "name": "ROV Safety Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        0
+      ],
+      "id": "ee6625f4-eab5-4654-881c-73ad3e34472a",
+      "name": "Google Gemini Chat Model2",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "OBANcro0hrvVINcq",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are an undersea mission analysis agent.\n\nSensor and anomaly data:\n{{ JSON.stringify($('Anomaly Detection').first().json) }}\n\nROV safety report:\n{{ $json.output }}\n\nEvaluate:\n1. Overall mission condition\n2. Cable fault severity\n3. ROV readiness\n4. Environmental conditions\n5. Mission risks\n6. Required operator checks\n\nDetermine whether a simulated inspection mission\nis feasible.\n\nProvide a mission analysis report with a risk level:\nLOW, MEDIUM, HIGH or CRITICAL.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2112,
+        -208
+      ],
+      "id": "10c12c3c-f440-4fdb-8567-cf5ac393400e",
+      "name": "Mission Analysis Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2112,
+        -16
+      ],
+      "id": "eb4cf02d-b590-4b03-9949-9eb264e0ef8c",
+      "name": "Google Gemini Chat Model3",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "OBANcro0hrvVINcq",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2336,
+        0
+      ],
+      "id": "39c9dc24-a8db-4146-a42d-a3c42d80b6d7",
+      "name": "Google Gemini Chat Model4",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "OBANcro0hrvVINcq",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Input Guardrail').first().json.mission_id }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        2480,
+        0
+      ],
+      "id": "7f8b4cf2-3f78-416c-9786-997014c0e53c",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        2624,
+        0
+      ],
+      "id": "1c10ade8-0009-4d29-b4e3-09d28617a1dd",
+      "name": "Calculator"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are a ReAct-based underwater mission planner.\n\nSensor data:\n{{ JSON.stringify($('Anomaly Detection').first().json) }}\n\nMission analysis:\n{{ $json.output }}\n\nUse the calculator tool to calculate the battery\nmargin above the simulated minimum of 60%.\n\nUse previous mission context if available.\n\nEvaluate the mission reports and recommend:\n- Simulated ROV inspection\n- Further investigation\n- Mission hold\n\nProvide:\n- Battery margin\n- Mission risk\n- Recommended action\n- Reason for recommendation\n- Required human review\n\nNever authorize real equipment deployment.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2464,
+        -208
+      ],
+      "id": "ff0f18b0-6889-4ac1-aa2c-0b81c3a099e2",
+      "name": "ReAct Decision Planner"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are the chief orchestrator of an underwater\nmulti-agent mission coordination system.\n\nSensor and anomaly report:\n{{ JSON.stringify($('Anomaly Detection').first().json) }}\n\nSafety report:\n{{ $('ROV Safety Agent').first().json.output }}\n\nMission analysis:\n{{ $('Mission Analysis Agent').first().json.output }}\n\nDecision planner report:\n{{ $json.output }}\n\nCombine the findings of all agents.\n\nResolve conflicting recommendations conservatively.\nIf information is missing or unsafe, recommend HOLD.\n\nReturn a structured mission report containing:\n- Mission ID\n- Cable condition\n- Detected anomalies\n- ROV condition\n- Risk level\n- Recommended action\n- Reason\n- Human approval required\n\nAll recommendations are for simulation only.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2816,
+        -208
+      ],
+      "id": "03c7a0ff-57f8-41c9-8d72-81393b29cc4c",
+      "name": "Orchestrator Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2816,
+        0
+      ],
+      "id": "b5fcf7a4-42ee-439a-9f83-5bcb591a6bbf",
+      "name": "Google Gemini Chat Model5",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "OBANcro0hrvVINcq",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "darshan.personal.10@gmail.com",
+        "subject": "\tROV Mission – Human Approval Required",
+        "message": "={{ $json.output }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        3168,
+        -208
+      ],
+      "id": "cb6309cf-ea68-48e1-82a8-e5fc9792713d",
+      "name": "Send message and wait for response",
+      "webhookId": "1eca312b-09c6-4001-afe0-7902620a11b8",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "hwAXI2934QFPlkpP",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "3aec200f-45ab-4800-87c5-1a004d589468",
+              "leftValue": "=\n{{ $json.data?.approved === true\n&& $('Input Guardrail').first().json.valid\n&& $('Input Guardrail').first().json.rov_battery >= 60\n&& $('Input Guardrail').first().json.ocean_current <= 1\n&& $('Input Guardrail').first().json.depth <= 2500\n&& $('Input Guardrail').first().json.pressure <= 30\n&& $('Input Guardrail').first().json.temperature >= 0\n&& $('Input Guardrail').first().json.temperature <= 30 }}\n",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3392,
+        -208
+      ],
+      "id": "b99b664c-9656-4607-b862-a76f9063db08",
+      "name": "Human Approval Check"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8c12850-630a-485d-ac4e-42693bbbad88",
+              "name": "status",
+              "value": "APPROVED",
+              "type": "string"
+            },
+            {
+              "id": "4e08c3ce-338f-46b1-a2ef-100bc0e18b71",
+              "name": "action",
+              "value": "Simulated ROV Inspection",
+              "type": "string"
+            },
+            {
+              "id": "80db88cf-30e2-4390-aabe-adb0e3781d51",
+              "name": "human_approved",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "63f1f41d-7960-4895-b2b1-a3bb111f3317",
+              "name": "mission_report",
+              "value": "= {{ $('Orchestrator Agent').first().json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        3712,
+        -304
+      ],
+      "id": "45b01ca7-b294-4014-9cdb-d00e476c087c",
+      "name": "Mission Approved"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "12b04fde-bee0-46b7-bffe-d097cce0674b",
+              "name": "status",
+              "value": "REJECTED",
+              "type": "string"
+            },
+            {
+              "id": "eede8789-2aba-4dcb-8c7b-3a0d1797cf15",
+              "name": "action",
+              "value": "Hold ROV Deployment",
+              "type": "string"
+            },
+            {
+              "id": "db7f3f26-0f1f-4446-af3c-c31bf9d10335",
+              "name": "deployment_authorized",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "ec8b07b4-2088-4e43-9198-3fa6e19860e5",
+              "name": "mission_report",
+              "value": "= {{ $('Orchestrator Agent').first().json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        3712,
+        -112
+      ],
+      "id": "cd32aa8f-e9e9-4e49-b5ec-ad13bbdeda87",
+      "name": "Mission Rejected"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Input Guardrail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input Guardrail": {
+      "main": [
+        [
+          {
+            "node": "Sensor Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sensor Data": {
+      "main": [
+        [
+          {
+            "node": "Monitoring Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Monitoring Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monitoring Agent": {
+      "main": [
+        [
+          {
+            "node": "Anomaly Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anomaly Detection": {
+      "main": [
+        [
+          {
+            "node": "Abnormal Readings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Abnormal Readings": {
+      "main": [
+        [
+          {
+            "node": "Fault Detection Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Normal Sensor Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Fault Detection Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fault Detection Agent": {
+      "main": [
+        [
+          {
+            "node": "ROV Safety Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "ROV Safety Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normal Sensor Report": {
+      "main": [
+        [
+          {
+            "node": "ROV Safety Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ROV Safety Agent": {
+      "main": [
+        [
+          {
+            "node": "Mission Analysis Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model3": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Mission Analysis Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mission Analysis Agent": {
+      "main": [
+        [
+          {
+            "node": "ReAct Decision Planner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model4": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "ReAct Decision Planner",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "ReAct Decision Planner",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "ReAct Decision Planner",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ReAct Decision Planner": {
+      "main": [
+        [
+          {
+            "node": "Orchestrator Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model5": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Orchestrator Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Orchestrator Agent": {
+      "main": [
+        [
+          {
+            "node": "Send message and wait for response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send message and wait for response": {
+      "main": [
+        [
+          {
+            "node": "Human Approval Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Human Approval Check": {
+      "main": [
+        [
+          {
+            "node": "Mission Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mission Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "389d718b-799b-4aed-9db9-6e9b21c052a5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "88c8889d15ce61633055354cd3af6a3872914eddbe16ee3ae4073e26cf46f0cd"
+  },
+  "nodeGroups": [],
+  "id": "TwAlrqWJ9wv8L3Zn",
+  "tags": []
+}
