@@ -171,6 +171,20 @@ and private credential references.
 
 Users must configure their own credentials before execution.
 
+## 📸 Project Screenshots
+
+### Successful Workflow Execution
+![Workflow Execution](screenshots/execution.png)
+
+### AI Fault Detection
+![Fault Detection](screenshots/fault-detection.png)
+
+### Human-in-the-Loop Approval
+![Human Approval](screenshots/human-approval.png)
+
+### Mission Approved
+![Mission Approved](screenshots/mission-approved.png)
+
 ## 🔮 Future Enhancements
 
 - Native LangGraph StateGraph integration
